@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>开局圣手 | board_game_tools</title>
+
+    <!-- Tailwind Play CDN: runtime-generate utilities from DOM classList (dev/demo use). -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: #0a0a0a;
+        overscroll-behavior: none;
+      }
+
+      /* Optional: approximate a few non-core animation utility classes used in main.js */
+      @keyframes bgtZoomIn {
+        from {
+          transform: scale(0.85);
+          opacity: 0;
+        }
+        to {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+      .animate-in {
+        animation-fill-mode: both;
+      }
+      .zoom-in {
+        animation-name: bgtZoomIn;
+      }
+      .fade-in {
+        animation: bgtFadeIn 0.2s ease-out both;
+      }
+      @keyframes bgtFadeIn {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .slide-in-from-top-5 {
+        animation: bgtSlideInFromTop 0.2s ease-out both;
+      }
+      @keyframes bgtSlideInFromTop {
+        from {
+          transform: translateY(-12px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="w-full h-full"></div>
+
+    <!-- Babel Standalone: runtime transpile JSX in ./main.js (dev/demo use). -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.2.0",
+          "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+          "lucide-react": "https://esm.sh/lucide-react@0.344.0"
+        }
+      }
+    </script>
+
+    <script type="module">
+      const rootEl = document.getElementById("root");
+
+      function showError(message) {
+        rootEl.innerHTML = `
+          <div class="min-h-screen bg-neutral-900 text-neutral-100 p-6">
+            <h1 class="text-xl font-bold mb-3">启动失败</h1>
+            <pre class="whitespace-pre-wrap break-words text-sm bg-neutral-800/60 border border-neutral-700 rounded-xl p-4">${message}</pre>
+            <p class="text-xs text-neutral-400 mt-4">
+              提示：本页面通过 CDN 加载 React/Tailwind/Babel，需可访问外网。
+            </p>
+          </div>
+        `;
+      }
+
+      rootEl.innerHTML = `
+        <div class="min-h-screen bg-neutral-900 text-neutral-100 flex items-center justify-center">
+          <div class="text-center">
+            <div class="text-2xl font-black tracking-tight mb-2">开局圣手</div>
+            <div class="text-sm text-neutral-400">正在加载资源...</div>
+          </div>
+        </div>
+      `;
+
+      try {
+        if (!window.Babel || typeof window.Babel.transform !== "function") {
+          throw new Error("Babel Standalone 加载失败：window.Babel 不存在。");
+        }
+
+        const resp = await fetch("./main.js", { cache: "no-store" });
+        if (!resp.ok) {
+          throw new Error(`无法加载 ./main.js：HTTP ${resp.status}`);
+        }
+
+        const source = await resp.text();
+        const result = window.Babel.transform(source, {
+          presets: [["react", { runtime: "classic" }]],
+          sourceType: "module",
+          filename: "main.js"
+        });
+
+        const blobUrl = URL.createObjectURL(
+          new Blob([result.code], { type: "text/javascript" })
+        );
+
+        const [{ default: React }, ReactDOM, appMod] = await Promise.all([
+          import("react"),
+          import("react-dom/client"),
+          import(blobUrl)
+        ]);
+
+        URL.revokeObjectURL(blobUrl);
+
+        const App = appMod && appMod.default;
+        if (typeof App !== "function") {
+          throw new Error("./main.js 必须 export default 一个 React 组件函数。");
+        }
+
+        ReactDOM.createRoot(rootEl).render(React.createElement(App));
+      } catch (err) {
+        console.error(err);
+        showError(String(err && err.stack ? err.stack : err));
+      }
+    </script>
+  </body>
+</html>

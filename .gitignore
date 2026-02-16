@@ -1,0 +1,31 @@
+# Build output
+/build/
+/cmake-build-*/
+
+# CMake generated (in-source, just in case)
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/Makefile
+
+# Binaries
+/board_game_tools
+
+# Compiled artifacts
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+
+# Logs
+*.log
+
+# Editor/OS
+.vscode/
+.idea/
+.DS_Store
+
