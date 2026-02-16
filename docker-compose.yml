@@ -1,0 +1,20 @@
+version: "3"
+
+services:
+  board-game-tools:
+    build: .
+    image: board-game-tools:latest
+    container_name: board_game_tools
+    restart: unless-stopped
+    # 推荐：NAS 上使用 host 网络模式，程序能直接获取到宿主机真实局域网 IP（例如 192.168.1.55）
+    network_mode: "host"
+    # 如需 bridge 模式端口映射，注释掉上面 network_mode，并取消下面 ports 注释：
+    # ports:
+    #   - "8887:8887" # host_port:container_port
+    # 默认不挂载任何文件：index.html/main.js 会打包进镜像里，直接可运行。
+    # 如需在宿主机上热更新前端文件，可取消下面 volumes 注释：
+    # volumes:
+    #   - ./index.html:/app/index.html:ro
+    #   - ./main.js:/app/main.js:ro
+    # 可选：如果需要容器直接使用宿主机网络（例如广播发现），可使用 host 模式
+    # network_mode: "host"

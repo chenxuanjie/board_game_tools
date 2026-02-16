@@ -24,8 +24,10 @@
 # Logs
 *.log
 
+# Docker images
+*.tar
+
 # Editor/OS
 .vscode/
 .idea/
 .DS_Store
-

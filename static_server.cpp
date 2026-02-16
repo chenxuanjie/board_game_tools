@@ -26,6 +26,7 @@
 #include <queue>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -66,10 +67,72 @@ std::string FirstLanIPv4() {
   ifaddrs* ifaddr = nullptr;
   if (getifaddrs(&ifaddr) != 0) return {};
 
-  std::string result;
+  struct Candidate {
+    std::string ifname;
+    std::string ip;
+  };
+
+  auto starts_with = [](std::string_view s, std::string_view p) -> bool {
+    return s.size() >= p.size() && s.substr(0, p.size()) == p;
+  };
+
+  auto is_dockerish_if = [&](std::string_view ifname) -> bool {
+    if (ifname == "docker0") return true;
+    if (starts_with(ifname, "docker")) return true;
+    if (starts_with(ifname, "br-")) return true;     // docker bridge like br-xxxx
+    if (starts_with(ifname, "veth")) return true;    // docker veth
+    if (starts_with(ifname, "cni")) return true;     // k8s/cni
+    if (starts_with(ifname, "flannel")) return true; // k8s
+    if (starts_with(ifname, "virbr")) return true;   // libvirt
+    if (starts_with(ifname, "vmnet")) return true;   // vmware
+    return false;
+  };
+
+  auto is_link_local = [](const std::string& ip) -> bool { return ip.rfind("169.254.", 0) == 0; };
+  auto is_private_192 = [](const std::string& ip) -> bool { return ip.rfind("192.168.", 0) == 0; };
+  auto is_private_10 = [](const std::string& ip) -> bool { return ip.rfind("10.", 0) == 0; };
+  auto is_private_172 = [](const std::string& ip) -> bool {
+    if (ip.rfind("172.", 0) != 0) return false;
+    // 172.16.0.0 - 172.31.255.255
+    std::size_t first_dot = ip.find('.');
+    if (first_dot == std::string::npos) return false;
+    std::size_t second_dot = ip.find('.', first_dot + 1);
+    if (second_dot == std::string::npos) return false;
+    std::string second = ip.substr(first_dot + 1, second_dot - (first_dot + 1));
+    char* end = nullptr;
+    long v = std::strtol(second.c_str(), &end, 10);
+    if (!end || *end != '\0') return false;
+    return v >= 16 && v <= 31;
+  };
+
+  auto score = [&](const Candidate& c) -> int {
+    int s = 0;
+    if (is_link_local(c.ip)) s -= 500;
+    if (is_private_192(c.ip)) {
+      s += 100;
+    } else if (is_private_10(c.ip)) {
+      s += 90;
+    } else if (is_private_172(c.ip)) {
+      s += 80;
+    } else {
+      s += 50;
+    }
+
+    std::string_view n(c.ifname);
+    if (is_dockerish_if(n)) s -= 1000;
+    if (starts_with(n, "wl") || starts_with(n, "wlan")) s += 25;
+    if (starts_with(n, "en") || starts_with(n, "eth")) s += 20;
+    if (starts_with(n, "bond") || n == "br0") s += 18;
+    return s;
+  };
+
+  std::optional<Candidate> best;
+  int best_score = std::numeric_limits<int>::min();
+
   for (ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
     if (!ifa->ifa_addr) continue;
     if (ifa->ifa_addr->sa_family != AF_INET) continue;
+    if ((ifa->ifa_flags & IFF_UP) == 0) continue;
     if (ifa->ifa_flags & IFF_LOOPBACK) continue;
     if (std::strcmp(ifa->ifa_name, "lo") == 0) continue;
 
@@ -78,12 +141,17 @@ std::string FirstLanIPv4() {
     if (!inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) continue;
     std::string ip(buf);
     if (ip.rfind("127.", 0) == 0) continue;
-    result = ip;
-    break;
+
+    Candidate c{ifa->ifa_name, std::move(ip)};
+    int sc = score(c);
+    if (sc > best_score) {
+      best_score = sc;
+      best = std::move(c);
+    }
   }
 
   freeifaddrs(ifaddr);
-  return result;
+  return best ? best->ip : std::string{};
 }
 
 bool SendAll(int fd, const char* data, std::size_t len) {
